@@ -2,40 +2,29 @@
   auto_https off
   admin off
 }
+
 :{$PORT:8080} {
+  root * /srv
   encode gzip
-  respond /deployment-health "frontend-ready" 200
-  redir /demo /demo/ 308
-  handle_path /demo/* {
-    import railway_frontend
-  }
-  handle {
-    import railway_frontend
-  }
-  handle_errors {
-    @unavailable expression {err.status_code} == 502 || {err.status_code} == 503
-    handle @unavailable {
-      header Content-Type application/json
-      respond `{"status":"unavailable","detail":"Independent Hy-Nomas GPU gateway is not configured or reachable."}` 503
-    }
-    respond "{err.status_code} {err.status_text}" {err.status_code}
-  }
-}
-(railway_frontend) {
+
   route {
-    root * /srv
+    respond /deployment-health "frontend-ready" 200
+    redir /demo /demo/ 308
+
+    @demo path /demo/*
+    uri @demo strip_prefix /demo
+
+    @index path /
+    rewrite @index /index.html
+
     @local file
-    handle @local {
-      file_server
-    }
-    handle {
-      reverse_proxy {$NOMAS_UPSTREAM:http://127.0.0.1:9} {
-        header_up Host {upstream_hostport}
-        transport http {
-          dial_timeout 5s
-          response_header_timeout 300s
-        }
-      }
-    }
+    file_server @local
+
+    reverse_proxy {$NOMAS_UPSTREAM:127.0.0.1:9}
+  }
+
+  handle_errors {
+    header Content-Type application/json
+    respond "{\"status\":\"unavailable\",\"detail\":\"Hy-Nomas GPU gateway is unavailable\"}" 503
   }
 }
